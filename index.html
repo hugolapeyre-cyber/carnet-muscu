@@ -1165,9 +1165,11 @@ function exportData(){
 }
 function importData(file){
   if(!file)return;const rd=new FileReader();
-  rd.onload=()=>{try{const o=JSON.parse(rd.result);if(!o||!o.program||!Array.isArray(o.program.sessions)||!o.days)throw new Error('format');
-      S.program=o.program;S.settings=Object.assign(clone(DEFAULT_SETTINGS),o.settings||{});S.days=o.days;
-      if(!saveLocal())throw new Error('save');S.importMsg=`Import réussi : ${Object.keys(S.days).length} jours et ${S.program.sessions.length} séances.`;render();}
+  rd.onload=()=>{try{const o=JSON.parse(rd.result);if(!o||!o.program||!Array.isArray(o.program.sessions))throw new Error('format');
+      S.program=o.program;S.settings=Object.assign(clone(DEFAULT_SETTINGS),o.settings||{});
+      if(o.days&&o.kind!=='program'){S.days=o.days;if(!saveLocal())throw new Error('save');S.importMsg=`Import réussi : ${Object.keys(S.days).length} jours et ${S.program.sessions.length} séances.`;}
+      else{if(!saveLocal())throw new Error('save');S.importMsg=`Programme mis à jour : ${S.program.sessions.length} séances. Ton historique est conservé.`;}
+      render();}
     catch(e){S.importMsg='Ce fichier n’a pas pu être importé : ce n’est pas une sauvegarde du carnet.';render();}};
   rd.readAsText(file);
 }
