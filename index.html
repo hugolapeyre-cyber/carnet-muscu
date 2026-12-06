@@ -472,7 +472,7 @@ const best=(sets,a)=>sets.reduce((m,s)=>Math.max(m,score(s,a)),0);
 const bestSet=(sets,a)=>sets.reduce((b,s)=>(!b||score(s,a)>score(b,a))?s:b,null);
 function topKg(sets,a){let m=null;sets.forEach(s=>{if(s.kg!=null&&(m==null||(a?s.kg<m:s.kg>m)))m=s.kg;});return m;}
 const vol=(sets,a)=>sets.reduce((a2,s)=>a2+(a?Math.max(0,bodyW()-(s.kg||0)):(s.kg||0))*s.reps,0);
-const fmtLoad=(ex,kg)=>kg==null?'—':(isAssist(ex)?(kg>0?fmtKg(kg)+' d’aide':'sans aide'):fmtKg(kg));
+const fmtLoad=(ex,kg)=>kg==null?'—':(isAssist(ex)?(kg>0?fmtKg(kg)+' d’aide':(kg<0?fmtKg(-kg)+' de lest':'sans aide')):fmtKg(kg));
 function similar(a,b){a=norm(a);b=norm(b);return !a||!b||a===b||a.includes(b)||b.includes(a);}
 function historyOf(ex,before){
   const key=norm(ex.name),out=[];
@@ -1096,8 +1096,8 @@ function onClick(e){
   if(act==='addSet'){const ex0=dayEx(eid);updateDay(S.date,x=>{const sid0=sessionFor(S.date),ex=ex0;if(!ex)return;x.session=sid0;x.ex=x.ex||{};const en=x.ex[eid]||{name:ex.name,sets:[]};en.name=ex.name;while(en.sets.length<nSets(ex))en.sets.push({kg:'',reps:''});en.sets.push({kg:'',reps:''});x.ex[eid]=en;});render();
     const sets=(((S.days[S.date]||{}).ex||{})[eid]||{}).sets||[];const n=document.getElementById('kg-'+eid+'-'+(sets.length-1));if(n)n.focus();return;}
   if(act==='export'){exportData();return;}
-  if(act==='goalsEdit'){if(!Array.isArray(S.settings.goals))mutSettings(s=>{s.goals=clone(DEFAULT_GOALS);});S.editGoals=!S.editGoals;render();return;}
-  if(act==='goalAdd'){mutSettings(s=>{s.goals=(s.goals||clone(DEFAULT_GOALS)).concat([{id:'g'+uid(),name:'',kg:0,reps:10,sets:1,due:addDays(today(),30)}]);});render();return;}
+  if(act==='goalsEdit'){if(S.settings.goalsV!==2)mutSettings(s=>{s.goals=clone(DEFAULT_GOALS);s.goalsV=2;});S.editGoals=!S.editGoals;render();return;}
+  if(act==='goalAdd'){mutSettings(s=>{s.goalsV=2;s.goals=(s.goalsV===2&&s.goals?s.goals:clone(DEFAULT_GOALS)).concat([{id:'g'+uid(),name:'',kg:0,reps:10,sets:1,due:addDays(today(),30)}]);});render();return;}
   if(act==='goalRm'){const gid=b.dataset.gid;mutSettings(s=>{s.goals=(s.goals||clone(DEFAULT_GOALS)).filter(g=>g.id!==gid);});render();return;}
   if(act==='measSave'){const g=id=>(document.getElementById(id)||{}).value||'';const e={date:g('m-date')||today()};let any=false;
     MEAS.forEach(([k])=>{const v=num(g('m-'+k));if(v!=null){e[k]=v;any=true;}});
@@ -1177,24 +1177,23 @@ view.addEventListener('change',e=>{
 });
 
 /* ---------- objectifs, mensurations, stagnation ---------- */
-const DEFAULT_GOALS=[
-  {id:'g1',name:'Développé couché machine',kg:55,reps:8,sets:4,due:'2027-01-01'},
-  {id:'g2',name:'Développé couché machine',kg:70,reps:8,sets:1,due:'2027-06-01'},
-  {id:'g3',name:'Développé épaules convergent',kg:55,reps:8,sets:1,due:'2027-01-01'},
-  {id:'g4',name:'Développé épaules convergent',kg:65,reps:8,sets:1,due:'2027-06-01'},
-  {id:'g5',name:'Tractions prise large',kg:0,reps:6,sets:3,due:'2027-01-01'},
-  {id:'g6',name:'Tractions prise large',kg:0,reps:10,sets:3,due:'2027-06-01'},
-  {id:'g7',name:'Élévations latérales',kg:8,reps:12,sets:4,due:'2027-01-01'},
-  {id:'g8',name:'Élévations latérales',kg:11,reps:15,sets:1,due:'2027-06-01'},
-  {id:'g9',name:'Curl pupitre machine',kg:45,reps:10,sets:1,due:'2027-01-01'},
-  {id:'g10',name:'Curl pupitre machine',kg:52,reps:10,sets:1,due:'2027-06-01'},
-  {id:'g11',name:'Suspension à la barre',kg:0,reps:45,sets:1,due:'2027-01-01'},
-  {id:'g12',name:'Suspension à la barre',kg:0,reps:75,sets:1,due:'2027-06-01'}
+const LADDER=[
+  ['Développé couché machine',3,[[57.5,8],[60,8],[62.5,8],[65,8],[67.5,8],[70,8]]],
+  ['Développé incliné machine',3,[[35,10],[37.5,10],[40,10],[42.5,10],[45,10],[47.5,10]]],
+  ['Chest press convergente',3,[[52,10],[55,10],[57.5,10],[60,10],[62.5,10],[65,10]]],
+  ['Pec deck (butterfly)',3,[[73,12],[80,10],[80,12],[86,10],[86,12],[93,10]]],
+  ['Développé épaules convergent',2,[[55,8],[57.5,8],[60,8],[62.5,8],[65,8],[67.5,8]]],
+  ['Élévations latérales',3,[[8,12],[8,15],[9,12],[9,15],[10,12],[10,15]]],
+  ['Tractions prise large',3,[[0,6],[0,8],[0,10],[-5,6],[-5,8],[-7.5,8]]],
+  ['Curl pupitre machine',3,[[41,12],[45,10],[45,12],[48,10],[48,12],[52,10]]],
+  ['Suspension à la barre',1,[[0,45],[0,55],[0,65],[0,75],[0,85],[0,90]]]
 ];
-const goals=()=>Array.isArray(S.settings.goals)?S.settings.goals:DEFAULT_GOALS;
+const LADDER_DUES=['2027-01-01','2027-02-01','2027-03-01','2027-04-01','2027-05-01','2027-06-01'];
+const DEFAULT_GOALS=[];LADDER.forEach(([name,sets,steps],a)=>steps.forEach(([kg,reps],m)=>DEFAULT_GOALS.push({id:'L'+a+'_'+m,name,kg,reps,sets,due:LADDER_DUES[m]})));
+const goals=()=>(S.settings.goalsV===2&&Array.isArray(S.settings.goals))?S.settings.goals:DEFAULT_GOALS;
 const exByName=n=>allExercises().find(e=>norm(e.name)===norm(n))||{id:'_'+norm(n),name:n,reps:'8–12',sets:3};
 function goalStatus(g){
-  const ex=exByName(g.name),A=isAssist(ex),H=historyOf(ex,'9999-12-31');
+  const ex=exByName(g.name),A=isAssist(ex),from=g.from||addDays(g.due,-31),H=historyOf(ex,'9999-12-31').filter(h=>h.date>=from);
   const ok=s=>s.reps>=g.reps&&(A?(s.kg||0)<=g.kg:(s.kg||0)>=g.kg);
   let met=null;H.slice().reverse().forEach(h=>{if(!met&&h.sets.filter(ok).length>=(g.sets||1))met=h.date;});
   const tScore=score({kg:g.kg,reps:g.reps},A);let bestS=0,bestSet=null;H.forEach(h=>h.sets.forEach(s=>{const v=score(s,A);if(v>bestS){bestS=v;bestSet=s;}}));
@@ -1203,11 +1202,12 @@ function goalStatus(g){
   return {ex,A,met,pct,bestSet,daysLeft};
 }
 function goalsBlock(){
-  const gs=goals(),ed=!!S.editGoals&&!S.readOnly;
-  const rows=gs.map(g=>{const st=goalStatus(g);
-    const tgt=`${fmtLoad(st.ex,g.kg)} × ${g.reps}${g.sets>1?' ('+g.sets+' séries)':''}`;
+  const gsAll=goals(),ed=!!S.editGoals&&!S.readOnly,t0=today();
+  const dues=[...new Set(gsAll.map(g=>g.due))].sort(),curDue=dues.find(x=>x>=t0)||dues[dues.length-1];
+  const row=g=>{const st=goalStatus(g);
+    const tgt=/suspension/i.test(g.name)?`${g.reps} s`:`${fmtLoad(st.ex,g.kg)} × ${g.reps}${g.sets>1?' ('+g.sets+' séries)':''}`;
     const when=st.met?`Atteint le ${shortDate(st.met)}`:(st.daysLeft>=0?`${plural(st.daysLeft,'jour')} restants`:`Échéance passée (${shortDate(g.due)})`);
-    const cur=st.bestSet?`Meilleure série : ${fmtLoad(st.ex,st.bestSet.kg)} × ${st.bestSet.reps}`:'Pas encore noté';
+    const cur=st.bestSet?`Meilleure ce mois-ci : ${/suspension/i.test(g.name)?st.bestSet.reps+' s':fmtLoad(st.ex,st.bestSet.kg)+' × '+st.bestSet.reps}`:'Pas encore fait ce mois-ci';
     if(ed){const id=esc(g.id);return `<div class="goal-ed"><input id="gn-${id}" data-goal="${id}" data-gf="name" value="${esc(g.name)}" list="exNames" aria-label="Exercice">
       <label class="field">kg${st.A?' d’aide':''}<input id="gk-${id}" data-goal="${id}" data-gf="kg" inputmode="decimal" value="${esc(String(g.kg).replace('.',','))}"></label>
       <label class="field">Reps<input id="gr-${id}" data-goal="${id}" data-gf="reps" inputmode="numeric" value="${esc(g.reps)}"></label>
@@ -1216,13 +1216,18 @@ function goalsBlock(){
       <button class="iconbtn sm danger" id="gx-${id}" data-act="goalRm" data-gid="${id}" aria-label="Supprimer l’objectif">✕</button></div>`;}
     return `<li class="gl${st.met?' met':''}"><div class="gl-top"><span class="gl-n">${esc(g.name)}</span><span class="gl-t num">${esc(tgt)}</span></div>
       <div class="gbar" aria-hidden="true"><i style="width:${st.pct}%"></i></div>
-      <div class="gl-s"><span>${esc(cur)}</span><span>${st.met?'✓ ':''}${esc(when)} · ${st.pct} %</span></div></li>`;}).join('');
+      <div class="gl-s"><span>${esc(cur)}</span><span>${st.met?'✓ ':''}${esc(when)} · ${st.pct} %</span></div></li>`;};
+  const gs=ed?gsAll:gsAll.filter(g=>g.due===curDue);const rows=gs.map(row).join('');
+  const label=x=>{const d=parse(x);return 'le '+d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();};
+  const past=dues.filter(x=>x<t0),next=dues.filter(x=>x>curDue);
+  const pastHtml=past.length?`<details class="method"><summary>Paliers passés</summary><ul class="sum-list" style="padding:0 12px 12px">${past.map(x=>{const G=gsAll.filter(g=>g.due===x),ok=G.filter(g=>goalStatus(g).met).length;return `<li><span>${label(x)} : ${ok}/${G.length} atteints</span></li>`;}).join('')}</ul></details>`:'';
+  const nextHtml=next.length?`<details class="method"><summary>Paliers suivants</summary><div style="padding:0 12px 12px;display:grid;gap:10px">${next.map(x=>`<div><div class="sum-k">Pour ${label(x)}</div><ul class="sum-list">${gsAll.filter(g=>g.due===x).map(g=>{const ex=exByName(g.name);return `<li><span>${esc(g.name)} : <span class="num">${/suspension/i.test(g.name)?g.reps+' s':fmtLoad(ex,g.kg)+' × '+g.reps+(g.sets>1?' ('+g.sets+' séries)':'')}</span></span></li>`;}).join('')}</ul></div>`).join('')}</div></details>`:'';
   const dl=`<datalist id="exNames">${allExercises().map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>`;
   const done=gs.filter(g=>goalStatus(g).met).length;
-  return `<section class="block" id="goals"><div class="block-h"><h3>Objectifs</h3><span class="meta num">${done}/${gs.length} atteints</span>
+  return `<section class="block" id="goals"><div class="block-h"><h3>Objectifs du mois</h3><span class="meta num">${ed?'':'pour '+label(curDue)+' · '+done+'/'+gs.length+' atteints'}</span>
       ${S.readOnly?'':`<button class="btn btn-sm${ed?' btn-primary':''}" id="goalsEdit" data-act="goalsEdit">${ed?'Terminé':'Modifier'}</button>`}</div>
-    ${ed?`<div class="goal-list-ed">${rows}</div>${dl}<div><button class="btn" id="goalAdd" data-act="goalAdd">+ Ajouter un objectif</button></div>`:`<ul class="glist">${rows}</ul>`}
-    <p class="hint">Un objectif est atteint quand une séance contient assez de séries à cette charge et à ce nombre de reps. La barre compare ta meilleure série à l’objectif (charge × reps).</p></section>`;
+    ${ed?`<div class="goal-list-ed">${rows}</div>${dl}<div><button class="btn" id="goalAdd" data-act="goalAdd">+ Ajouter un objectif</button></div>`:`<ul class="glist">${rows}</ul>${nextHtml}${pastHtml}`}
+    <p class="hint">Un palier par mois, volontairement ambitieux. Un objectif est atteint quand une séance contient assez de séries à cette charge et à ce nombre de reps. La barre compare ta meilleure série à l’objectif.</p></section>`;
 }
 const MEAS=[['weight','Poids','kg'],['shoulders','Épaules','cm'],['arm','Bras contracté','cm'],['chest','Poitrine','cm'],['waist','Taille','cm'],['neck','Cou','cm']];
 const measures=()=>(Array.isArray(S.settings.measures)?S.settings.measures:[]).slice().sort((a,b)=>a.date<b.date?-1:1);
