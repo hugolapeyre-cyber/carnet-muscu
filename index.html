@@ -331,7 +331,7 @@ th:first-child,td:first-child{text-align:left;padding-left:0}
 .mn{grid-area:n;font-weight:600}.mv{grid-area:v;font-family:var(--f-display);font-weight:800;font-size:1.2rem}.md{grid-area:d;font-size:.8rem;color:var(--muted)}.mrow .spark{grid-area:s;width:120px;height:34px}
 .ratio{font-size:.95rem}
 .stag{font-size:.88rem;border-left:3px solid var(--warn);background:var(--warn-soft);padding:8px 10px;border-radius:0 6px 6px 0}
-@media (max-width:560px){.mform{grid-template-columns:repeat(2,minmax(0,1fr))}.goal-ed{grid-template-columns:repeat(2,minmax(0,1fr)) auto}.goal-ed>input{grid-column:1 / -1}}
+@media (max-width:560px){.mform{grid-template-columns:repeat(2,minmax(0,1fr))}.goal-ed{grid-template-columns:repeat(3,minmax(0,1fr))}.goal-ed .g-date{grid-column:span 2}.goal-ed>input{grid-column:1 / -1}}
 .timer{position:fixed;left:0;right:0;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:9;display:flex;justify-content:center;padding-inline:16px;pointer-events:none}
 .timer-in{pointer-events:auto;display:flex;align-items:center;gap:10px;background:var(--btn);color:var(--btn-ink);border-radius:999px;padding:6px 6px 6px 16px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:100%}
 .timer-l{font-size:.8rem;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
@@ -1212,7 +1212,7 @@ function goalsBlock(){
       <label class="field">kg${st.A?' d’aide':''}<input id="gk-${id}" data-goal="${id}" data-gf="kg" inputmode="decimal" value="${esc(String(g.kg).replace('.',','))}"></label>
       <label class="field">Reps<input id="gr-${id}" data-goal="${id}" data-gf="reps" inputmode="numeric" value="${esc(g.reps)}"></label>
       <label class="field">Séries<input id="gs-${id}" data-goal="${id}" data-gf="sets" inputmode="numeric" value="${esc(g.sets||1)}"></label>
-      <label class="field">Pour le<input type="date" id="gd-${id}" data-goal="${id}" data-gf="due" value="${esc(g.due)}"></label>
+      <label class="field g-date">Pour le<input type="date" id="gd-${id}" data-goal="${id}" data-gf="due" value="${esc(g.due)}"></label>
       <button class="iconbtn sm danger" id="gx-${id}" data-act="goalRm" data-gid="${id}" aria-label="Supprimer l’objectif">✕</button></div>`;}
     return `<li class="gl${st.met?' met':''}"><div class="gl-top"><span class="gl-n">${esc(g.name)}</span><span class="gl-t num">${esc(tgt)}</span></div>
       <div class="gbar" aria-hidden="true"><i style="width:${st.pct}%"></i></div>
@@ -1245,7 +1245,8 @@ function measuresBlock(){
     <p class="hint">Le 1er de chaque mois, le matin à jeun, ruban souple : épaules au plus large, bras contracté, poitrine sous les aisselles, taille au nombril. Prends aussi tes photos face, dos, profil.</p>
     ${form}${rows?`<div class="mlist">${rows}</div>`:''}${ratio}</section>`;
 }
-function stagnant(H,A){if(H.length<4)return false;const recent=Math.max(...H.slice(0,3).map(h=>best(h.sets,A))),before=Math.max(...H.slice(3).map(h=>best(h.sets,A)));return recent<=before+1e-9;}
+function sessScore(sets,A){return sets.slice(0,4).reduce((a,s)=>a+score(s,A),0);}
+function stagnant(H,A){if(H.length<4)return false;const recent=Math.max(...H.slice(0,3).map(h=>sessScore(h.sets,A))),before=Math.max(...H.slice(3).map(h=>sessScore(h.sets,A)));return recent<=before+1e-9;}
 /* ---------- app extras: rest timer, wake lock, backup, install ---------- */
 const T={end:0,iv:null,ctx:null,lock:null};
 function restSecs(ex){const s=String(ex.rest||'');let m=s.match(/(\d+)\s*min(?:\s*(\d+))?/i);if(m)return (+m[1])*60+(+(m[2]||0));m=s.match(/(\d+)\s*s/i);if(m)return +m[1];return 90;}
