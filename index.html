@@ -399,7 +399,7 @@ const WD=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
 const WD3=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const MONTHS_S=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
-const MUSCLES=['Pecs','Épaules','Triceps','Biceps','Avant-bras','Dos','Abdos','Jambes'];
+const MUSCLES=['Pecs','Épaules','Triceps','Biceps','Avant-bras','Dos','Abdos','Jambes','Pliométrie'];
 const CORE=['Pecs','Épaules','Triceps','Biceps'];
 const LS_KEY='progression-haut-du-corps-v2';
 const DEFAULT_SETTINGS={screenOff:'23:00',wake:'08:00',runTarget:3,gymTarget:5,plan:{},runDays:[],food:[],rotation:[],rotationOn:false};
@@ -465,6 +465,8 @@ function doneSets(entry,fb){
   ((entry&&entry.sets)||[]).forEach((s,i)=>{const k=num(s.kg);const kg=k!=null?k:prev;if(k!=null)prev=k;const r=num(s.reps);if(r!=null&&r>0)out.push({i,kg,reps:Math.round(r)});});
   return out;
 }
+// Pliométrie et exercices fixes (gainage, isométrie) : on suit la consigne, pas de progression automatique
+const isFixed=ex=>!!(ex&&(ex.fixed||ex.muscle==='Pliométrie'));
 const isAssist=ex=>!!(ex&&(ex.assist||/assist/i.test(ex.name||'')));
 function bodyW(){const ds=Object.keys(S.days).filter(d=>num(S.days[d].weight)!=null).sort();return ds.length?num(S.days[ds[ds.length-1]].weight):60;}
 const score=(s,a)=>a?Math.max(1,bodyW()-(s.kg||0))*(1+s.reps/30):((s.kg&&s.kg>0)?s.kg*(1+s.reps/30):s.reps);
@@ -486,6 +488,8 @@ function historyOf(ex,before){
 }
 function prescribe(ex,H){
   const [lo,hi]=range(ex),N=nSets(ex),st=stepOf(ex),L=H[0],A=isAssist(ex);
+  if(isFixed(ex))return {kind:'keep',kg:L?topKg(L.sets,A):null,targets:Array(N).fill(hi),label:'Consigne',
+    text:`${N} × ${ex.reps}. Qualité avant tout : la consigne ne change pas d’une séance à l’autre, pas de progression automatique.`};
   if(!L)return {kind:'first',kg:null,targets:Array(N).fill(lo),label:'Première fois',
     text:A?`Trouve l’aide qui te permet de faire entre ${lo} et ${hi} reps en gardant 1 ou 2 reps en réserve. Note-la dans la case kg (0 = sans aide).`
           :`Trouve une charge où tu fais entre ${lo} et ${hi} reps en gardant 1 ou 2 reps en réserve. Note-la : la prochaine fois, le carnet te dira quoi faire.`};
@@ -526,7 +530,7 @@ function verdict(ex,cur,H){
   const [lo,hi]=range(ex),N=nSets(ex),st=stepOf(ex),L=H[0],out=[],A=isAssist(ex);
   if(!cur.length)return {state:'todo',badges:out};
   const W=topKg(cur,A),atW=cur.filter(s=>s.kg===W).map(s=>s.reps);
-  const overload=atW.length>=N&&atW.slice(0,N).every(r=>r>=hi);
+  const overload=!isFixed(ex)&&atW.length>=N&&atW.slice(0,N).every(r=>r>=hi);
   if(overload)out.push({tone:'pin',text:A?((W||0)>0?`Overload ! Prochaine fois ${fmtLoad(ex,Math.max(0,W-st))}`:'Overload ! Ajoute du lest la prochaine fois'):(W>0?`Overload ! Prochaine fois ≈ ${fmtKg(W+st)}`:'Overload ! Ajoute un cran la prochaine fois')});
   const prevBest=H.reduce((m,h)=>Math.max(m,best(h.sets,A)),0);
   if(H.length&&best(cur,A)>prevBest+1e-9)out.push({tone:'pin',text:'Record'});
@@ -686,7 +690,7 @@ function remindersBlock(d,ss,wk,wp,mon,sun){
     const ups=ss.rows.filter(r=>r.P.kind==='up').map(r=>r.ex.name),downs=ss.rows.filter(r=>r.P.kind==='down').length;
     const left=ss.planned-ss.done;
     items.push({tone:'now',pr:-1,t:ss.done?`Séance ${ss.sess.name} : encore ${plural(left,'série')}`:`Séance ${ss.sess.name}`,
-      dd:ups.length?`Overload sur ${ups.slice(0,2).join(', ')}${ups.length>2?' et '+(ups.length-2)+' autre'+(ups.length>3?'s':''):''}.`+(downs?` ${downs} exercice${downs>1?'s':''} à alléger.`:''):`${ss.planned} séries. Objectif : 1 rep de plus que la dernière fois.`,
+      dd:ups.length?`Overload sur ${ups.slice(0,2).join(', ')}${ups.length>2?' et '+(ups.length-2)+' autre'+(ups.length>3?'s':''):''}.`+(downs?` ${downs} exercice${downs>1?'s':''} à alléger.`:''):(ss.rows.some(r=>isFixed(r.ex))?`${ss.planned} séries. Suis la consigne de chaque exercice.`:`${ss.planned} séries. Objectif : 1 rep de plus que la dernière fois.`),
       a:`<button class="btn btn-sm btn-primary" data-act="scrollTo" data-target="session">Voir</button>`});
   }
   const t=today();
@@ -757,7 +761,7 @@ function exBlock(r,i,d){
     :`<div class="before"><span class="lbl">Avant</span><span class="meta">Rien de noté pour l’instant</span></div>`;
   const hist=S.openHist[ex.id]&&H.length>1?`${loadChart(ex,H)}<div class="hist">${H.slice(0,8).map(h=>`<div><span class="d">${shortDate(h.date)}</span><span class="num">${fmtLoad(ex,topKg(h.sets,A))} · ${h.sets.map(s=>s.reps).join(' · ')}</span></div>`).join('')}</div>`:'';
   const tgt=(P.kg!=null?fmtLoad(ex,P.kg)+' × ':'')+P.targets.join(' · ');
-  const stg=stagnant(H,A)?`<p class="stag"><b>Bloqué depuis 3 séances.</b> Aujourd’hui, baisse d’environ 10 % et vise le haut de la fourchette avec une descente lente. Tu remonteras la séance suivante.</p>`:'';
+  const stg=!isFixed(ex)&&stagnant(H,A)?`<p class="stag"><b>Bloqué depuis 3 séances.</b> Aujourd’hui, baisse d’environ 10 % et vise le haut de la fourchette avec une descente lente. Tu remonteras la séance suivante.</p>`:'';
   const goal=stg+`<div class="goal ${P.kind}"><div class="goal-k"><span>${esc(P.label)}</span><span class="tg num">${esc(tgt)}</span></div><p>${esc(P.text)}</p></div>`;
   let rowsH='';
   for(let k=0;k<rowsN;k++){
@@ -929,7 +933,7 @@ function viewProgress(){
   const list=(arr,f)=>arr.length?`<div class="chiplist">${arr.map(f).join('')}</div>`:'';
   const groups=MUSCLES.concat(['Autres']).map(m=>{const rows=data.filter(x=>m==='Autres'?!MUSCLES.includes(x.e.muscle||''):(x.e.muscle||'')===m);if(!rows.length)return '';
     return `<section class="block"><div class="block-h"><h3>${m}</h3></div><ul class="plist">${rows.map(x=>progRow(x)).join('')}</ul></section>`;}).join('');
-  const stag=data.filter(x=>stagnant(x.H,isAssist(x.e)));
+  const stag=data.filter(x=>!isFixed(x.e)&&stagnant(x.H,isAssist(x.e)));
   return `<section class="block" style="border-top:0;padding-top:4px">${tiles}</section>
     ${goalsBlock()}
     <section class="block"><div class="block-h"><h3>Prochaine séance</h3></div>
@@ -996,7 +1000,7 @@ function weeklyVolume(){const v={},R=rot();
   const plan=S.settings.plan||{};for(let i=0;i<7;i++){const s=findSession(plan[String(i)]);if(!s)continue;s.exercises.forEach(e=>{const m=e.muscle||'Autre';v[m]=(v[m]||0)+(parseInt(e.sets,10)||0);});}return v;}
 function daysFor(sid){const plan=S.settings.plan||{},out=[];for(let i=0;i<7;i++)if(plan[String(i)]===sid)out.push(WD3[i]);return out;}
 function viewProgram(){
-  const vol=weeklyVolume(),muscles=MUSCLES.filter(m=>(vol[m]||0)>0||CORE.includes(m));
+  const vol=weeklyVolume(),muscles=MUSCLES.filter(m=>m!=='Pliométrie'&&((vol[m]||0)>0||CORE.includes(m)));
   const volRows=muscles.map(m=>{const n=vol[m]||0,st=n<10?['low','Sous la cible']:(n<=20?['ok','Dans la cible']:['high','Élevé']);
     return `<div class="vrow"><span class="vname">${m}</span><span class="vbar" aria-hidden="true"><span class="vband"></span><span class="vfill" style="width:${Math.min(n,25)/25*100}%"></span></span><span class="vn num">${n}</span><span class="status s-${st[0]}">${st[1]}</span></div>`;}).join('');
   return `<section class="block" style="border-top:0;padding-top:4px"><div class="block-h"><h3>Séries par semaine</h3><span class="meta">${rot().length?'sur 7 jours de rotation':'sur ta semaine type'}</span></div><div class="vol">${volRows}</div>
