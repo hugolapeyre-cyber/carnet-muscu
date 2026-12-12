@@ -624,9 +624,9 @@ function flush(path,attempt){
     setSync();
   });
 }
-function updateDay(d,fn){const x=clone(S.days[d]||{});fn(x);S.days[d]=x;scheduleSave('days/'+d,x);}
-function mutProgram(fn){const p=clone(S.program||{sessions:[]});if(!p.sessions)p.sessions=[];fn(p);S.program=p;scheduleSave('config/program',p);}
-function mutSettings(fn){const s=clone(S.settings);fn(s);S.settings=s;scheduleSave('config/settings',s);}
+function updateDay(d,fn){const x=clone(S.days[d]||{});fn(x);S.days[d]=x;scheduleSave('days/'+d,x);markDirty('day',d);}
+function mutProgram(fn){const p=clone(S.program||{sessions:[]});if(!p.sessions)p.sessions=[];fn(p);S.program=p;scheduleSave('config/program',p);markDirty('program');}
+function mutSettings(fn){const s=clone(S.settings);fn(s);S.settings=s;scheduleSave('config/settings',s);markDirty('settings');}
 
 /* ---------- render core ---------- */
 function requestRender(){clearTimeout(rt);rt=setTimeout(render,0);}
@@ -1054,6 +1054,7 @@ function settingsBlocks(){
       ${mm.length?`<p class="hint">À ajuster : ${esc(mm.join(' ; '))}.</p>`:''}<p class="hint">L’onglet Aujourd’hui affiche la séance prévue ici, et te propose de rattraper une séance sautée sur un jour libre.</p></section>`)+`
 <section class="block"><div class="block-h"><h3>Objectifs</h3></div><div class="formgrid">
       <label class="field">Salle / sem.<input id="set-gym" data-sf="gymTarget" inputmode="numeric" value="${esc(st.gymTarget)}"${dis()}></label></div></section>
+    ${syncBlock()}
     <section class="block"><div class="block-h"><h3>Sauvegarde</h3></div><p class="hint">Tes données sont enregistrées dans ton téléphone. Exporte une sauvegarde de temps en temps (par exemple dans Fichiers ou iCloud) : tu pourras la réimporter si tu changes de téléphone.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="exportBtn" data-act="export">Exporter mes données</button><button class="btn" id="importBtn" data-act="import">Importer un fichier</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       ${S.importMsg?`<p class="hint">${esc(S.importMsg)}</p>`:''}</section>`;
@@ -1096,6 +1097,9 @@ function onClick(e){
   if(act==='addSet'){const ex0=dayEx(eid);updateDay(S.date,x=>{const sid0=sessionFor(S.date),ex=ex0;if(!ex)return;x.session=sid0;x.ex=x.ex||{};const en=x.ex[eid]||{name:ex.name,sets:[]};en.name=ex.name;while(en.sets.length<nSets(ex))en.sets.push({kg:'',reps:''});en.sets.push({kg:'',reps:''});x.ex[eid]=en;});render();
     const sets=(((S.days[S.date]||{}).ex||{})[eid]||{}).sets||[];const n=document.getElementById('kg-'+eid+'-'+(sets.length-1));if(n)n.focus();return;}
   if(act==='export'){exportData();return;}
+  if(act==='syncSave'){SY.repo=(document.getElementById('syncRepo').value||'').trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/$/,'');SY.token=(document.getElementById('syncToken').value||'').trim();
+    if(!SY.syncedAt){SY.dirty.program=true;SY.dirty.settings=true;Object.keys(S.days).forEach(k=>SY.dirty.days[k]=true);}saveSync();setSyncStatus('Synchronisation…');syncNow();return;}
+  if(act==='syncOff'){SY.token='';SY.status='';saveSync();render();return;}
   if(act==='goalsEdit'){if(S.settings.goalsV!==2)mutSettings(s=>{s.goals=clone(DEFAULT_GOALS);s.goalsV=2;});S.editGoals=!S.editGoals;render();return;}
   if(act==='goalAdd'){mutSettings(s=>{s.goalsV=2;s.goals=(s.goalsV===2&&s.goals?s.goals:clone(DEFAULT_GOALS)).concat([{id:'g'+uid(),name:'',kg:0,reps:10,sets:1,due:addDays(today(),30)}]);});render();return;}
   if(act==='goalRm'){const gid=b.dataset.gid;mutSettings(s=>{s.goals=(s.goals||clone(DEFAULT_GOALS)).filter(g=>g.id!==gid);});render();return;}
@@ -1280,6 +1284,7 @@ function importData(file){
       S.program=o.program;S.settings=Object.assign(clone(DEFAULT_SETTINGS),o.settings||{});
       if(o.days&&o.kind!=='program'){S.days=o.days;if(!saveLocal())throw new Error('save');S.importMsg=`Import réussi : ${Object.keys(S.days).length} jours et ${S.program.sessions.length} séances.`;}
       else{if(!saveLocal())throw new Error('save');S.importMsg=`Programme mis à jour : ${S.program.sessions.length} séances. Ton historique est conservé.`;}
+      SY.dirty.program=true;SY.dirty.settings=true;Object.keys(S.days).forEach(k=>SY.dirty.days[k]=true);saveSync();scheduleSync(500);
       render();}
     catch(e){S.importMsg='Ce fichier n’a pas pu être importé : ce n’est pas une sauvegarde du carnet.';render();}};
   rd.readAsText(file);
@@ -1289,6 +1294,63 @@ function installHint(){
   let seen=false;try{seen=localStorage.getItem('carnet-install-seen')==='1';}catch(e){}
   if(!ios||standalone||seen)return;const el=document.getElementById('install');el.hidden=false;
   document.getElementById('installX').addEventListener('click',()=>{el.hidden=true;try{localStorage.setItem('carnet-install-seen','1');}catch(e){}});
+}
+/* ---------- synchronisation GitHub ---------- */
+const SYNC_KEY='carnet-sync';
+const SY={repo:'',token:'',syncedAt:'',dirty:{days:{},program:false,settings:false},status:'',busy:false,timer:null};
+function loadSync(){try{const o=JSON.parse(localStorage.getItem(SYNC_KEY)||'{}');Object.assign(SY,{repo:o.repo||'',token:o.token||'',syncedAt:o.syncedAt||'',dirty:o.dirty||{days:{},program:false,settings:false}});}catch(e){}}
+function saveSync(){try{localStorage.setItem(SYNC_KEY,JSON.stringify({repo:SY.repo,token:SY.token,syncedAt:SY.syncedAt,dirty:SY.dirty}));}catch(e){}}
+const syncOn=()=>!!(SY.repo&&SY.token);
+const b64e=s=>btoa(unescape(encodeURIComponent(s)));
+const b64d=s=>decodeURIComponent(escape(atob(String(s).replace(/\s/g,''))));
+function markDirty(kind,key){if(kind==='day')SY.dirty.days[key]=true;else SY.dirty[kind]=true;saveSync();scheduleSync();}
+function scheduleSync(ms){if(!syncOn())return;clearTimeout(SY.timer);SY.timer=setTimeout(()=>syncNow(),ms==null?4000:ms);}
+function setSyncStatus(t){SY.status=t;const el=document.getElementById('syncStatus');if(el)el.textContent=t;const top=document.getElementById('sync');if(top&&syncOn()){top.textContent=t;top.setAttribute('data-s',/échou|erreur|refus/i.test(t)?'err':(SY.busy?'busy':'ok'));}}
+async function gh(method,body){
+  const url=`https://api.github.com/repos/${SY.repo}/contents/carnet.json`;
+  const r=await fetch(url+(method==='GET'?'?t='+Date.now():''),{method,headers:{'Authorization':'Bearer '+SY.token,'Accept':'application/vnd.github+json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  if(method==='GET'&&r.status===404)return null;
+  if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e;}
+  return r.json();
+}
+async function syncNow(){
+  if(!syncOn()||SY.busy)return;if(!navigator.onLine){setSyncStatus('Hors ligne · synchro en attente');return;}
+  SY.busy=true;setSyncStatus('Synchronisation…');
+  try{
+    const remote=await gh('GET');let rdata=null,sha=null;
+    if(remote){sha=remote.sha;rdata=JSON.parse(b64d(remote.content));}
+    const remoteChanged=rdata&&rdata.updatedAt&&rdata.updatedAt!==SY.syncedAt;
+    const localDirty=SY.dirty.program||SY.dirty.settings||Object.keys(SY.dirty.days).length>0;
+    if(remoteChanged){
+      // fusion : on part du fichier distant, et on garde ce qui a été modifié sur le téléphone depuis la dernière synchro
+      const days=Object.assign({},rdata.days||{});Object.keys(SY.dirty.days).forEach(k=>{if(S.days[k])days[k]=S.days[k];});
+      S.days=days;
+      if(!SY.dirty.program&&rdata.program&&Array.isArray(rdata.program.sessions))S.program=rdata.program;
+      if(!SY.dirty.settings&&rdata.settings)S.settings=Object.assign(clone(DEFAULT_SETTINGS),rdata.settings);
+      saveLocal();render();
+    }
+    if(localDirty||!remote){
+      const now=new Date().toISOString();
+      const body={app:'carnet-muscu',version:1,updatedAt:now,program:S.program,settings:S.settings,days:S.days};
+      const res=await gh('PUT',{message:'Synchro du carnet '+today(),content:b64e(JSON.stringify(body,null,1)),sha:sha||undefined});
+      SY.syncedAt=now;
+    }else if(rdata){SY.syncedAt=rdata.updatedAt||SY.syncedAt;}
+    SY.dirty={days:{},program:false,settings:false};saveSync();
+    const d=new Date();setSyncStatus('Synchronisé à '+d.getHours()+'h'+pad(d.getMinutes()));
+  }catch(e){
+    if(e.status===409||e.status===422){SY.busy=false;setTimeout(()=>syncNow(),1500);return;}
+    setSyncStatus(e.status===401||e.status===403?'Synchro refusée : vérifie le jeton':(e.status===404?'Synchro échouée : dépôt introuvable':'Synchro échouée · nouvel essai plus tard'));
+  }finally{SY.busy=false;}
+}
+window.addEventListener('online',()=>scheduleSync(500));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleSync(300);else if(syncOn())syncNow();});
+function syncBlock(){
+  return `<section class="block" id="syncBlock"><div class="block-h"><h3>Synchronisation</h3><span class="meta" id="syncStatus">${esc(syncOn()?(SY.status||'Activée'):'Désactivée')}</span></div>
+    <p class="hint">Tes données sont copiées automatiquement dans ton dépôt GitHub privé après chaque modification, et Claude peut les lire. Le jeton reste uniquement dans ce téléphone.</p>
+    <div class="formgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+      <label class="field">Dépôt (utilisateur/nom)<input id="syncRepo" value="${esc(SY.repo||'hugolapeyre-cyber/carnet-muscu-data')}" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <label class="field">Jeton GitHub<input id="syncToken" type="password" value="${esc(SY.token)}" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" id="syncSave" data-act="syncSave">${syncOn()?'Enregistrer et synchroniser':'Activer la synchro'}</button>${syncOn()?'<button class="btn" id="syncOff" data-act="syncOff">Désactiver</button>':''}</div></section>`;
 }
 /* ---------- boot ---------- */
 function startLocal(){
@@ -1321,7 +1383,9 @@ function startDb(db){
 setInterval(()=>{if(S.loaded&&S.tab==='today'&&!document.activeElement.matches('input,textarea,select')){const t=today();if(S.date!==t&&S._lastToday&&S.date===S._lastToday)S.date=t;S._lastToday=t;render();}},5*60*1000);
 S._lastToday=today();
 render();
+loadSync();
 startLocal();
+if(syncOn())scheduleSync(800);
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 installHint();
