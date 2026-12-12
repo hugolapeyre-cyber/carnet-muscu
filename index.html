@@ -442,6 +442,8 @@ if(['today','progress','week','program'].includes(h0))S.tab=h0;
 const sessions=()=>(S.program&&S.program.sessions)||[];
 const FREE={id:'free',name:'Séance libre',focus:'Ajoute les exercices que tu veux faire aujourd’hui.',exercises:[]};
 const findSession=id=>id==='free'?FREE:(id?sessions().find(s=>s.id===id)||null:null);
+// Séance indépendante de la salle (ex. pliométrie) : ne compte pas dans l'objectif Salle, pas de rattrapage
+const isIndep=id=>{const s=findSession(id);return !!(s&&s.independent);};
 const daysBetween=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
 const rot=()=>{const st=S.settings;return st.rotationOn&&Array.isArray(st.rotation)?st.rotation.filter(id=>id&&id!=='free'&&sessions().some(s=>s.id===id)):[];};
 function range(ex){const m=String(ex.reps||'').match(/(\d+)\s*[–-]\s*(\d+)/);if(m)return [+m[1],+m[2]];const n=parseInt(ex.reps,10);return isNaN(n)?[8,12]:[n,n];}
@@ -586,7 +588,7 @@ function weekPlan(mon){
 function weekInfo(mon){
   const t=today();let gym=0,run=0,screen=0,wake=0,snooze=0,food=0,n=0,volume=0;const fl=foodItems().length;
   for(let i=0;i<7;i++){const d=addDays(mon,i);if(d<=t)n++;const x=S.days[d];if(!x)continue;
-    if(x.validated&&x.session){gym++;volume+=dayVolume(d);}if(x.run)run++;if(x.screen)screen++;if(x.wake)wake++;if(x.nosnooze)snooze++;
+    if(x.validated&&x.session&&!isIndep(x.session)){gym++;volume+=dayVolume(d);}if(x.run)run++;if(x.screen)screen++;if(x.wake)wake++;if(x.nosnooze)snooze++;
     foodItems().forEach(f=>{if(x.food&&x.food[f.id])food++;});}
   return {gym,run,screen,wake,snooze,n,volume,food:(fl&&n)?Math.round(food/(fl*n)*100):null};
 }
@@ -669,7 +671,7 @@ function viewToday(){
   if(ss){
     title=ss.sess.name;
     const ups=ss.rows.filter(r=>r.P.kind==='up').length;
-    if(ss.validated)sub='Séance validée. '+(wk.gym>=gymT?'Objectif de la semaine atteint.':`Encore ${plural(gymT-wk.gym,'séance')} cette semaine.`);
+    if(ss.validated)sub='Séance validée. '+(isIndep(ss.sid)?'':wk.gym>=gymT?'Objectif de la semaine atteint.':`Encore ${plural(gymT-wk.gym,'séance')} cette semaine.`);
     else sub=`${plural(ss.rows.length,'exercice')} · ${ss.planned} séries`+(ups?` · ${ups} overload${ups>1?'s':''} à tenter`:' · bats ta dernière fois');
   }else{title='Repos';sub='Récupération. Le muscle se construit pendant le repos.';}
   const drop=S.fresh===d&&ss&&ss.validated?wk.gym-1:-1;
@@ -694,7 +696,7 @@ function remindersBlock(d,ss,wk,wp,mon,sun){
       a:`<button class="btn btn-sm btn-primary" data-act="scrollTo" data-target="session">Voir</button>`});
   }
   const t=today();
-  wp.missed.forEach(m=>{
+  wp.missed.filter(m=>!isIndep(m.sid)).forEach(m=>{
     const s=findSession(m.sid),re=rescheduledDay(m.sid,t,sun);
     if(re){items.push({tone:'',t:`${s.name} replanifiée ${WD[wdIdx(re)].toLowerCase()}`,dd:`Sautée ${WD[wdIdx(m.d)].toLowerCase()}. Ne la rate pas.`});return;}
     const free=freeDayFrom(t,sun);
@@ -729,7 +731,7 @@ function sessionBlock(d,ss,wp,mon,sun){
   const pick=`<select id="sessionPick" class="pick" data-change="session" aria-label="Séance du jour"${dis()}>${opts}</select>`;
   if(!ss){
     let catchup='';
-    if(d>=t&&wp.missed.length&&d<=sun)catchup=`<p class="hint">Tu peux rattraper une séance sautée : choisis-la dans la liste.</p>`;
+    if(d>=t&&wp.missed.some(m=>!isIndep(m.sid))&&d<=sun)catchup=`<p class="hint">Tu peux rattraper une séance sautée : choisis-la dans la liste.</p>`;
     return `<section class="block" id="session"><div class="block-h"><h3>Séance</h3>${pick}</div><p class="hint">Pas de salle prévue ce jour-là.</p>${catchup}</section>`;
   }
   const pct=ss.planned?Math.round(ss.done/ss.planned*100):0;
@@ -806,7 +808,7 @@ function summaryCard(ss){
   if(s.recs.length)head=s.recs.length>1?`${s.recs.length} records !`:'Nouveau record !';
   else if(s.dv!=null&&s.dv>0&&!s.skipped.length)head='Plus fort que la dernière fois';
   else if(!s.skipped.length)head='Séance complète';
-  const weekLine=wk.gym>=gymT?`${wk.gym}/${gymT} cette semaine : objectif atteint.`:`${wk.gym}/${gymT} cette semaine. Encore ${plural(gymT-wk.gym,'séance')}.`;
+  const weekLine=isIndep(ss.sid)?'Séance hors salle : elle ne compte pas dans ton objectif Salle.':wk.gym>=gymT?`${wk.gym}/${gymT} cette semaine : objectif atteint.`:`${wk.gym}/${gymT} cette semaine. Encore ${plural(gymT-wk.gym,'séance')}.`;
   const li=(arr,f)=>arr.map(x=>`<li><span>${f(x)}</span></li>`).join('');
   return `<div class="summary${S.fresh===ss.d?' fresh':''}" id="summary"><div class="block-h"><h2>${esc(head)}</h2><button class="linkbtn" id="reopen" data-act="reopen"${dis()}>Rouvrir</button></div>
     <div class="sum-stats"><div><b class="num">${ss.done}/${ss.planned}</b><span>séries</span></div><div><b class="num">${fmtInt(ss.volume)}</b><span>kg soulevés</span></div><div><b class="num">${s.dv==null||s.skipped.length?'–':(s.dv>0?'+':'')+s.dv+'%'}</b><span>${!s.prevD?'1re fois':(s.skipped.length?'séance incomplète':'vs le '+shortDate(s.prevD))}</span></div></div>
@@ -1044,7 +1046,7 @@ function sessionCard(s,idx){
   return `<article class="scard${ed?' is-edit':''}"><div class="scard-h"><div class="scard-t"><span class="scard-tag">${esc(tag)}</span>${head}</div><button class="btn${ed?' btn-primary':''}" id="edit-${esc(s.id)}" data-act="edit" data-sid="${esc(s.id)}"${dis()}>${ed?'Terminé':'Modifier'}</button></div>${body}<div class="scard-f num">${s.exercises.length} exercices · ${total} séries</div></article>`;
 }
 function settingsBlocks(){
-  const st=S.settings,plan=st.plan||{},rd=st.runDays||[];let gp=0;for(let i=0;i<7;i++)if(findSession(plan[String(i)]))gp++;
+  const st=S.settings,plan=st.plan||{},rd=st.runDays||[];let gp=0;for(let i=0;i<7;i++)if(findSession(plan[String(i)])&&!isIndep(plan[String(i)]))gp++;
   let rows='';
   for(let j=0;j<7;j++){const c=plan[String(j)]||'';const o='<option value="">Repos</option>'+sessions().map(s=>`<option value="${esc(s.id)}"${s.id===c?' selected':''}>${esc(s.name)}</option>`).join('');
     rows+=`<div class="plan-row"><span class="plan-d">${WD[j]}</span><select id="plan-${j}" data-plan="${j}" aria-label="Séance du ${WD[j].toLowerCase()}"${dis()}>${o}</select></div>`;}
