@@ -1313,6 +1313,17 @@ async function gh(method,body){
   if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e;}
   return r.json();
 }
+async function syncDiag(code){
+  const H={'Authorization':'Bearer '+SY.token,'Accept':'application/vnd.github+json'};
+  try{
+    const u=await fetch('https://api.github.com/user',{headers:H,cache:'no-store'});
+    if(u.status===401)return 'Jeton invalide ou expiré (erreur 401) : recopie-le en entier, il commence par github_pat_';
+    const r=await fetch('https://api.github.com/repos/'+SY.repo,{headers:H,cache:'no-store'});
+    if(r.status===404||r.status===403)return 'Le jeton ne voit pas « '+SY.repo+' » : dans le jeton, Repository access → Only select repositories → coche carnet-muscu-data';
+    if(r.ok){const j=await r.json();if(j.permissions&&!j.permissions.push)return 'Le jeton peut lire mais pas écrire : Permissions → Contents → Read and write';}
+    return 'Synchro refusée (erreur '+code+') : Permissions → Contents → Read and write';
+  }catch(_){return 'Synchro refusée (erreur '+code+')';}
+}
 async function syncNow(){
   if(!syncOn()||SY.busy)return;if(!navigator.onLine){setSyncStatus('Hors ligne · synchro en attente');return;}
   SY.busy=true;setSyncStatus('Synchronisation…');
@@ -1339,7 +1350,8 @@ async function syncNow(){
     const d=new Date();setSyncStatus('Synchronisé à '+d.getHours()+'h'+pad(d.getMinutes()));
   }catch(e){
     if(e.status===409||e.status===422){SY.busy=false;setTimeout(()=>syncNow(),1500);return;}
-    setSyncStatus(e.status===401||e.status===403?'Synchro refusée : vérifie le jeton':(e.status===404?'Synchro échouée : dépôt introuvable':'Synchro échouée · nouvel essai plus tard'));
+    if(e.status===401||e.status===403||e.status===404){setSyncStatus(await syncDiag(e.status));}
+    else setSyncStatus('Synchro échouée · nouvel essai plus tard');
   }finally{SY.busy=false;}
 }
 window.addEventListener('online',()=>scheduleSync(500));
